@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict, deque
 import json
 import os
@@ -180,10 +181,12 @@ async def on_message(message: discord.Message):
 
   async with message.channel.typing():
     try:
-      response = ai_client.chat.completions.create(
+      response = await asyncio.to_thread(
+          ai_client.chat.completions.create,
           model=MODEL_NAME,
           messages=messages,
           temperature=0.85,
+          timeout=25.0,
       )
       reply = (
           response.choices[0].message.content
@@ -199,7 +202,9 @@ async def on_message(message: discord.Message):
           await message.channel.send(chunk)
 
     except Exception as e:
-      await message.reply(f"あ、ちょっとエラーが出ちゃった: {e}")
+      await message.reply(
+          f"あ、ちょっとエラーが出ちゃった（{type(e).__name__}）: {e}"
+      )
 
 
 # Render Web Service 用の軽量HTTPサーバー
