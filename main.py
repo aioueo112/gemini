@@ -22,7 +22,7 @@ ai_client = OpenAI(
 )
 
 # Google AI Studioで無料枠対象か確認したモデルIDを指定してください
-MODEL_NAME = "gemini-2.5-flash"
+MODEL_NAME = "gemini-3.8-flash"
 
 SYSTEM_PROMPT = """
 あなたはDiscordで話す気楽な対話相手です。
