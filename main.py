@@ -2,8 +2,10 @@ from collections import defaultdict, deque
 import json
 import os
 from pathlib import Path
+import threading
 import discord
 from discord import app_commands
+from flask import Flask
 from openai import OpenAI
 
 discord_token = os.environ.get("DISCORD_BOT_TOKEN")
@@ -55,7 +57,9 @@ def load_guild_channels() -> dict[str, int]:
 
 def save_guild_channels(guild_channels: dict[str, int]) -> None:
   CONFIG_FILE.write_text(
-      json.dumps({"guild_channels": guild_channels}, ensure_ascii=False, indent=2),
+      json.dumps(
+          {"guild_channels": guild_channels}, ensure_ascii=False, indent=2
+      ),
       encoding="utf-8",
   )
 
@@ -103,7 +107,6 @@ class ChannelSelectView(discord.ui.View):
     guild_target_channels[guild_id] = selected_channel.id
     save_guild_channels(guild_target_channels)
 
-    # 選択後にメニューを無効化して完了メッセージを表示
     select.disabled = True
     await interaction.response.edit_message(
         content=f"了解！これからは <#{selected_channel.id}> で話すよ。",
@@ -147,20 +150,16 @@ async def on_ready():
 
 @client.event
 async def on_message(message: discord.Message):
-  # 自分自身や他のボットのメッセージには反応しない
   if message.author.bot or client.user is None:
     return
 
-  # サーバー内のメッセージの場合、設定されたチャンネルがあるか確認
   if message.guild is not None:
     target_channel_id = guild_target_channels.get(str(message.guild.id))
     if target_channel_id is not None:
-      # 設定済みチャンネル以外のメッセージは無視
       if message.channel.id != target_channel_id:
         return
       user_text = message.content.strip()
     else:
-      # 未設定時はメンションされたときだけ反応
       if client.user not in message.mentions:
         return
       content = message.content
@@ -168,7 +167,6 @@ async def on_message(message: discord.Message):
         content = content.replace(mention_str, "")
       user_text = content.strip()
   else:
-    # DMの場合はそのまま反応
     user_text = message.content.strip()
 
   if not user_text:
@@ -193,7 +191,6 @@ async def on_message(message: discord.Message):
       ).strip()
       history.append({"role": "assistant", "content": reply})
 
-      # Discordの1投稿上限（2000文字）対策
       for i in range(0, len(reply), 2000):
         chunk = reply[i : i + 2000]
         if i == 0:
@@ -205,4 +202,23 @@ async def on_message(message: discord.Message):
       await message.reply(f"あ、ちょっとエラーが出ちゃった: {e}")
 
 
-client.run(discord_token)
+# Render Web Service 用の軽量HTTPサーバー
+app = Flask(__name__)
+
+
+@app.get("/")
+def health_check():
+  return "OK", 200
+
+
+def run_discord_bot():
+  client.run(discord_token)
+
+
+_bot_thread = threading.Thread(target=run_discord_bot, daemon=True)
+_bot_thread.start()
+
+
+if __name__ == "__main__":
+  port = int(os.environ.get("PORT", 10000))
+  app.run(host="0.0.0.0", port=port)
