@@ -7,7 +7,7 @@ import threading
 import discord
 from discord import app_commands
 from flask import Flask
-from openai import OpenAI
+from openai import APITimeoutError, OpenAI
 
 discord_token = os.environ.get("DISCORD_BOT_TOKEN")
 gemini_key = os.environ.get("GEMINI_API_KEY")
@@ -20,6 +20,7 @@ if not gemini_key:
 ai_client = OpenAI(
     api_key=gemini_key,
     base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    max_retries=1,
 )
 
 # Google AI Studioで無料枠対象か確認したモデルIDを指定してください
@@ -186,7 +187,7 @@ async def on_message(message: discord.Message):
           model=MODEL_NAME,
           messages=messages,
           temperature=0.85,
-          timeout=25.0,
+          timeout=45.0,
       )
       reply = (
           response.choices[0].message.content
@@ -201,6 +202,10 @@ async def on_message(message: discord.Message):
         else:
           await message.channel.send(chunk)
 
+    except APITimeoutError:
+      await message.reply(
+          "ちょっと返事に時間がかかりすぎちゃったみたい。もう一回送ってみて！"
+      )
     except Exception as e:
       await message.reply(
           f"あ、ちょっとエラーが出ちゃった（{type(e).__name__}）: {e}"
